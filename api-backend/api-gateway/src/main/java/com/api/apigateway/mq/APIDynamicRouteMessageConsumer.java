@@ -42,7 +42,6 @@ public class APIDynamicRouteMessageConsumer {
         if (StringUtils.isBlank(message)) {
             //空的消息没有必要再放到队列中
             channel.basicNack(deliveryTag, false, false);
-//            throw new BusinessException(ErrorCode.OPERATION_ERROR, "消息为空");
         }
 
         try {

@@ -1,5 +1,5 @@
 #Dubbo cache
-#Sun Nov 09 17:02:57 CST 2025
+#Thu Jan 08 16:18:58 CST 2026
 com.api.common.service.InnerUserInterfaceInfoService=["api-dubbo-provider"]
 com.api.common.service.InnerUserService=["api-dubbo-provider"]
 com.api.common.service.InnerInterfaceInfoService=["api-dubbo-provider"]

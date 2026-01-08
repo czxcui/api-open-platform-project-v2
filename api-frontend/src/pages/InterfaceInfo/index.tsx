@@ -176,7 +176,7 @@ const InterfaceInfoIndex: React.FC = () => {
   useEffect(() => {
     if (dataLoaded && location.pathname.includes('/one/interface_info')) {
       // eslint-disable-next-line @typescript-eslint/no-use-before-define
-      fastTestSubmit()
+      // fastTestSubmit()
     }
   }, [dataLoaded]);
 

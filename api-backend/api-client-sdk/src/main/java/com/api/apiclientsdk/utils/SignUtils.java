@@ -20,12 +20,11 @@ public class SignUtils {
     public static String genSign(String body, String secretKey) {
         Digester md5 = new Digester(DigestAlgorithm.SHA256);
         String content = body + "." + secretKey;
-
         return md5.digestHex(content);
     }
 
     public static void main(String[] args) {
-        String s = genSign("123", "123456");
+        String s = genSign("{ username: \"risk_pressure_test\",id:\"32022\" }", "94a63d4e74a8585c34f74141aa0a90b3");
         System.out.println(s);
 
     }

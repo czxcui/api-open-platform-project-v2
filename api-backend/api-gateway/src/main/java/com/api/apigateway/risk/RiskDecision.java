@@ -1,5 +1,7 @@
 package com.api.apigateway.risk;
 
+import lombok.ToString;
+
 /**
  * 风控决策结果
  * 运行逻辑：
@@ -7,6 +9,7 @@ package com.api.apigateway.risk;
  * - nearBlock=true 表示高风险但先“加严”（验证码/二次验证/更小配额）；
  * - reason 带可观察标签，便于审计与回放。
  */
+@ToString
 public class RiskDecision {
     public boolean allow;          // 是否放行（true 直接转发）
     public boolean nearBlock;      // 高风险但先加严（验证码/灰度/小配额）

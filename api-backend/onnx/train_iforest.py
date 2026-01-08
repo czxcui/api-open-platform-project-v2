@@ -7,6 +7,7 @@ from sklearn.preprocessing import StandardScaler
 from sklearn.pipeline import Pipeline
 from skl2onnx import convert_sklearn
 from skl2onnx.common.data_types import FloatTensorType
+from sklearn.impute import SimpleImputer
 
 # === 1. 连接数据库 ===
 DB_USER = "root"
@@ -46,6 +47,9 @@ df["user_mod_10"] = df["user_id"].fillna(0).astype(int) % 10
 df["path_hash_mod_100"] = df["interface_info_id"].fillna(0).astype(int) % 100
 df["ip_hash_mod_1000"] = df["ip"].fillna("").apply(lambda x: hash(x) % 1000)
 df["ua_hash_mod_1000"] = df["ua"].fillna("").apply(lambda x: hash(x) % 1000)
+
+
+
 
 # === 4. 时间窗口特征（分钟聚合） ===
 # 每个 user+path 在分钟窗口的 QPS
@@ -99,6 +103,7 @@ pipe = Pipeline([
 ])
 pipe.fit(X)
 
+
 # === 7. 导出为 ONNX ===
 initial_type = [("input", FloatTensorType([None, len(FEATURES)]))]
 onnx_model = convert_sklearn(
@@ -110,5 +115,5 @@ onnx_model = convert_sklearn(
 with open("iforest.onnx", "wb") as f:
     f.write(onnx_model.SerializeToString())
 
-print("✅ 模型导出成功: iforest.onnx")
+print("模型导出成功: iforest.onnx")
 print("特征顺序:", FEATURES)

@@ -1,0 +1,46 @@
+{
+  "schema": "gateway_access_log",
+  "features": [
+    "m_GET",
+    "m_POST",
+    "m_PUT",
+    "m_DELETE",
+    "m_PATCH",
+    "m_OTHER",
+    "header_cnt",
+    "param_cnt",
+    "query_size",
+    "body_size",
+    "ua_len",
+    "has_access_key",
+    "has_user",
+    "qps_user_path",
+    "delta_user_path",
+    "entropy_ip",
+    "latency_ms",
+    "success",
+    "is_4xx",
+    "is_5xx",
+    "ip_hash_norm",
+    "ua_hash_norm"
+  ],
+  "decision_function_note": "IsolationForest decision_function: larger = more normal, smaller = more anomalous",
+  "score_quantiles": {
+    "p01": -0.1384138238564061,
+    "p05": -0.09356184888478969,
+    "p10": -0.06365606579549266,
+    "p20": -0.021322682751516053,
+    "p50": 0.04356041537159483
+  },
+  "tiers": {
+    "allow": -0.021322682751516053,
+    "review": -0.06365606579549266,
+    "limit": -0.09356184888478969,
+    "deny": -0.1384138238564061
+  },
+  "hash": {
+    "type": "md5_first8bytes_mod",
+    "mod": 2147483647,
+    "normalized": true
+  }
+}

@@ -1,11 +1,22 @@
 package com.api.apigateway.risk;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+
 /**
  * 特征提取
  * 运行逻辑：把请求上下文 + 时序统计转换为稳定的数值特征，供模型与规则使用。
+ * 特征提取（必须与 risk_meta.json.features 完全一致）
+ * 输出 22 维：
+ * m_GET,m_POST,m_PUT,m_DELETE,m_PATCH,m_OTHER,
+ * header_cnt,param_cnt,query_size,body_size,ua_len,
+ * has_access_key,has_user,
+ * qps_user_path,delta_user_path,entropy_ip,
+ * latency_ms,success,is_4xx,is_5xx,
+ * ip_hash_norm,ua_hash_norm
  */
 public class FeatureExtractor {
-
+    private static final long HASH_MOD = 2_147_483_647L;
     private final SlidingWindowStats win;
 
     public FeatureExtractor(SlidingWindowStats win){ this.win = win; }
@@ -14,44 +25,87 @@ public class FeatureExtractor {
     public FeatureVector extract(RiskContext c){
         FeatureVector fv = new FeatureVector();
 
-        // —— 请求侧 —— 
-        fv.put("method_get", "GET".equalsIgnoreCase(c.method)?1:0);
-        fv.put("method_post", "POST".equalsIgnoreCase(c.method)?1:0);
-        fv.put("header_cnt", c.headers==null? 0 : c.headers.size());
-        fv.put("ua_len", c.ua==null? 0 : c.ua.length());
-        fv.put("query_size", c.querySizeBytes);
-        fv.put("body_size", c.bodySizeBytes);
-        fv.put("param_cnt", c.paramCount);
-        fv.put("is_ak_present", c.ak==null?0:1);
+        // ---------- method one-hot ----------
+        String method = (c.method == null) ? "OTHER" : c.method.trim().toUpperCase();
+        fv.put("m_GET", "GET".equals(method) ? 1 : 0);
+        fv.put("m_POST", "POST".equals(method) ? 1 : 0);
+        fv.put("m_PUT", "PUT".equals(method) ? 1 : 0);
+        fv.put("m_DELETE", "DELETE".equals(method) ? 1 : 0);
+        fv.put("m_PATCH", "PATCH".equals(method) ? 1 : 0);
+        fv.put("m_OTHER", (!("GET".equals(method) || "POST".equals(method) || "PUT".equals(method)
+                || "DELETE".equals(method) || "PATCH".equals(method))) ? 1 : 0);
 
-        // —— 账号侧 —— 
-        fv.put("has_user", c.userId==null?0:1);
-        fv.put("user_mod_10", c.userId==null?0:(c.userId%10)); // 粗暴离散（训练需一致）
-        fv.put("path_hash_mod_100", (c.path==null?0:Math.abs(c.path.hashCode()%100)));
+        // ---------- request structure ----------
+        int headerCnt = (c.headers == null) ? 0 : c.headers.size();
+        fv.put("header_cnt", clamp(headerCnt, 0, 500));
+        fv.put("param_cnt", clamp(c.paramCount, 0, 5000));
+        fv.put("query_size", clamp(c.querySizeBytes, 0, 1_000_000));
+        fv.put("body_size", clamp(c.bodySizeBytes, 0, 10_000_000));
 
-        // —— 时序侧 —— 
-        double qps_u_p = win.getQps(c.userId, c.ak, c.ip, c.path);
-        double delta_u_p = win.getDelta(c.userId, c.ak, c.ip, c.path);
-        double H_ip = win.getEntropyApprox(c.ip);
+        String ua = (c.ua == null) ? "" : c.ua;
+        fv.put("ua_len", Math.min(ua.length(), 5000));
 
-        fv.put("qps_user_path", qps_u_p);
-        fv.put("delta_user_path", delta_u_p);
-        fv.put("entropy_ip", H_ip);
+        fv.put("has_access_key", (c.ak != null && !c.ak.isEmpty()) ? 1 : 0);
+        fv.put("has_user", (c.userId != null && c.userId != 0L) ? 1 : 0);
 
-        // —— 简单指纹 —— 
-        fv.put("ip_hash_mod_1000", c.ip==null?0:Math.abs(c.ip.hashCode()%1000));
-        fv.put("ua_hash_mod_1000", c.ua==null?0:Math.abs(c.ua.hashCode()%1000));
+        // ---------- behavior (aligned to training) ----------
+        long now = c.nowMillis;
+        long userId = (c.userId == null) ? 0L : c.userId;
+        long ifaceId = (c.interfaceInfoId == null) ? 0L : c.interfaceInfoId;
+
+        long cnt1m = win.getCount1m(userId, ifaceId, now);                // 每分钟计数
+        long delta1m = win.getDeltaCount1m(userId, ifaceId, now);         // 当前分钟-上一分钟
+        double entropyIp = win.getEntropyIp(userId, now);                 // user+minute 的 IP 熵
+
+        fv.put("qps_user_path", cnt1m);
+        fv.put("delta_user_path", delta1m);
+        fv.put("entropy_ip", entropyIp);
+
+        // ---------- response signal ----------
+        // 注意：你目前是“前置拦截”，通常拿不到真实响应，因此这里默认中性值。
+        long latency = (c.latencyMs > 0) ? c.latencyMs : 0L;
+        boolean success = c.success; // 默认 true（见 RiskContext 的默认值建议）
+        int code = c.statusCode;
+
+        fv.put("latency_ms", clamp((int) Math.min(latency, Integer.MAX_VALUE), 0, 60_000));
+        fv.put("success", success ? 1 : 0);
+        fv.put("is_4xx", (code >= 400 && code < 500) ? 1 : 0);
+        fv.put("is_5xx", (code >= 500 && code < 600) ? 1 : 0);
+
+        // ---------- stable hash (MD5 first 8 bytes, normalized) ----------
+        double ipNorm = stableHashMod(c.ip, HASH_MOD) / (double) HASH_MOD;
+        double uaNorm = stableHashMod(ua, HASH_MOD) / (double) HASH_MOD;
+        fv.put("ip_hash_norm", ipNorm);
+        fv.put("ua_hash_norm", uaNorm);
 
         return fv;
     }
 
-    /** 路径模板归一（/api/weather/shanghai -> /api/weather/{city}），示意 */
-    public static String normalizePath(String raw){
-        if (raw==null) return "/";
-        // 把数字段、UUID、大写英文字母段，视为变量
-        String s = raw.replaceAll("/[0-9]+", "/{num}")
-                      .replaceAll("/[0-9a-fA-F\\-]{8,}", "/{id}")
-                      .replaceAll("/[A-Z][A-Za-z0-9_]*", "/{var}");
-        return s;
+    /** MD5 前 8 字节 -> 无符号 long -> % mod（与训练脚本一致） */
+    public static long stableHashMod(String s, long mod) {
+        if (s == null || s.isEmpty()) return 0L;
+        try {
+            MessageDigest md = MessageDigest.getInstance("MD5");
+            byte[] dig = md.digest(s.getBytes(StandardCharsets.UTF_8));
+            long v = 0L;
+            for (int i = 0; i < 8; i++) v = (v << 8) | (dig[i] & 0xFFL);
+            return v % mod;
+        } catch (Exception e) {
+            return 0L;
+        }
+    }
+
+    private static int clamp(int v, int lo, int hi) {
+        if (v < lo) return lo;
+        if (v > hi) return hi;
+        return v;
+    }
+
+    /** 路径模板归一（可保留你原逻辑） */
+    public static String normalizePath(String raw) {
+        if (raw == null) return "/";
+        return raw.replaceAll("/[0-9]+", "/{num}")
+                .replaceAll("/[0-9a-fA-F\\-]{8,}", "/{id}")
+                .replaceAll("/[A-Z][A-Za-z0-9_]*", "/{var}");
     }
 }

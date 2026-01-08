@@ -53,15 +53,18 @@ dubbo:
 risk:
   #风控规则引擎硬阈值
   rule:
+#    qps:
+#      threshold: 3.0 #IP 秒级突增 qps
+#      delta: 3.0
     qps:
-      threshold: 3.0 #IP 秒级突增 qps
-      delta: 3.0
+      threshold: 1.0
+      delta: 1.0
     ua:
       min-length: 8 #UA 缺失或特别短
     size:
       body: 0
       query: 4096
-    entropy: 0.3
+    entropy: 0.8
 
 
 #告警配置

@@ -35,7 +35,7 @@ const FastTest: React.FC<Props> = (props) => {
           ，返回的数据请
           <font style={{color: "red"}}>自行检查</font>
         </div>
-        <ThrottledButton mBottom={24} submit={onSubmit} title={"再次测试"}/>
+        <ThrottledButton mBottom={24} submit={onSubmit} title={"测试"}/>
         {
           fastTest && (
             fastTestCode === 0 ?

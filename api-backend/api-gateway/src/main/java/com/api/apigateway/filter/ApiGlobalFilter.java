@@ -141,28 +141,29 @@ public class ApiGlobalFilter implements GlobalFilter, Ordered {
         String sign = headers.getFirst("sign");
         String body = headers.getFirst("body");
 
-        // 直接校验如果随机数大于1万，则抛出异常，并提示"无权限"
-        if(!validNonce(nonce,timestamp)){
-            String ip = Optional.ofNullable(request.getRemoteAddress())
-                    .map(addr -> addr.getAddress().getHostAddress())
-                    .orElse("unknown");
-            alertHelper.suspiciousIp(ip, "检测到重放攻击", 1);
-            return handleNoAuth(response);
-        }
+//        // 直接校验如果随机数大于1万，则抛出异常，并提示"无权限"
+//        if(!validNonce(nonce,timestamp)){
+//            String ip = Optional.ofNullable(request.getRemoteAddress())
+//                    .map(addr -> addr.getAddress().getHostAddress())
+//                    .orElse("unknown");
+//            alertHelper.suspiciousIp(ip, "检测到重放攻击", 1);
+//            return handleNoAuth(response);
+//        }
 
-        // 时间和当前时间不能超过 5 分钟
-        // 首先,获取当前时间的时间戳,以秒为单位
-        // System.currentTimeMillis()返回当前时间的毫秒数，除以1000后得到当前时间的秒数。
-        Long currentTime = System.currentTimeMillis() / 1000;
-        // 定义一个常量FIVE_MINUTES,表示五分钟的时间间隔(乘以60,将分钟转换为秒,得到五分钟的时间间隔)。
-        final Long FIVE_MINUTES = 60 * 5L;
-        // 判断当前时间与传入的时间戳是否相差五分钟或以上
-        // Long.parseLong(timestamp)将传入的时间戳转换成长整型
-        // 然后计算当前时间与传入时间戳之间的差值(以秒为单位),如果差值大于等于五分钟,则返回true,否则返回false
-        if ((currentTime - Long.parseLong(timestamp)) >= FIVE_MINUTES) {
-            // 如果时间戳与当前时间相差五分钟或以上，调用handleNoAuth(response)方法进行处理
-            return handleNoAuth(response);
-        }
+//        // 时间和当前时间不能超过 5 分钟
+//        // 首先,获取当前时间的时间戳,以秒为单位
+//        // System.currentTimeMillis()返回当前时间的毫秒数，除以1000后得到当前时间的秒数。
+//        Long currentTime = System.currentTimeMillis() / 1000;
+//        // 定义一个常量FIVE_MINUTES,表示五分钟的时间间隔(乘以60,将分钟转换为秒,得到五分钟的时间间隔)。
+//        final Long FIVE_MINUTES = 60 * 5L;
+//        // 判断当前时间与传入的时间戳是否相差五分钟或以上
+//        // Long.parseLong(timestamp)将传入的时间戳转换成长整型
+//        // 然后计算当前时间与传入时间戳之间的差值(以秒为单位),如果差值大于等于五分钟,则返回true,否则返回false
+//        if ((currentTime - Long.parseLong(timestamp)) >= FIVE_MINUTES) {
+//            // 如果时间戳与当前时间相差五分钟或以上，调用handleNoAuth(response)方法进行处理
+//            log.warn("timestamp差值大于5分钟");
+//            return handleNoAuth(response);
+//        }
 
         User invokeUser = null;
         try {
@@ -179,6 +180,7 @@ public class ApiGlobalFilter implements GlobalFilter, Ordered {
         String secretKey = invokeUser.getSecretKey();
         String serverSign = SignUtils.genSign(body, secretKey);
         if (sign == null || !sign.equals(serverSign)) {
+            log.warn("sign 密钥不一致");
             return handleNoAuth(response);
         }
         //5.请求的模拟接口是否存在？
